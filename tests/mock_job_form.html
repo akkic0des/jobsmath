@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Junior Backend Developer – Acme Cloud</title>
+<meta property="og:site_name" content="Acme Cloud">
+<style>
+  body { font: 16px/1.5 system-ui; max-width: 640px; margin: 2rem auto; padding: 0 1rem }
+  form > label, fieldset, .field { display: block; margin: 1rem 0 }
+  input:not([type=radio], [type=checkbox]), select, textarea { display: block; width: 100%; padding: .4rem; box-sizing: border-box }
+  .trap { position: absolute; left: -9999px }
+  [hidden] { display: none !important }
+  [role=option] { padding: .3rem; border: 1px solid #ccc }
+</style>
+</head>
+<body>
+<main>
+  <h1>Junior Backend Developer</h1>
+  <p>Acme Cloud is hiring a fresher to build Java and Spring Boot microservices and a React dashboard.</p>
+  <button id="open" type="button">Apply now</button>
+
+  <form id="step1" action="/submitted" method="post" hidden>
+    <label>Full name * <input name="full_name" required></label>
+    <label>Email * <input type="email" name="email" required></label>
+    <label>Phone <input type="tel" name="phone" value="+91"></label>
+    <div class="field"><span>LinkedIn profile</span><input type="url" name="urls[LinkedIn]"></div>
+    <label for="gh">GitHub</label><input id="gh" type="url">
+    <label>Referrer's email <input type="email" name="referrer_email"></label>
+    <label>CGPA <input type="number" step="0.01" name="cgpa"></label>
+    <label>College * <select name="college" required>
+      <option value="">Select...</option><option value="1">VIT Bhopal University</option><option value="2">Other</option>
+    </select></label>
+    <div class="field"><label for="loc">Location</label>
+      <input id="loc" role="combobox" aria-autocomplete="list" autocomplete="off"><div id="opts" role="listbox"></div></div>
+    <fieldset><legend>Are you legally authorized to work in India? *</legend>
+      <label><input type="radio" name="auth" value="y" required> Yes</label>
+      <label><input type="radio" name="auth" value="n"> No</label></fieldset>
+    <fieldset><legend>Which skills do you have?</legend>
+      <label><input type="checkbox" name="skills" value="java"> Java</label>
+      <label><input type="checkbox" name="skills" value="cobol"> COBOL</label></fieldset>
+    <label>Gender <select name="gender"><option value="">Choose</option><option>Male</option><option>Female</option></select></label>
+    <label>Why do you want to join Acme Cloud? * <textarea name="why" maxlength="800" required></textarea></label>
+    <div class="field"><button type="button" onclick="resume.click()">Attach resume</button>
+      <input id="resume" type="file" name="resume" aria-label="Resume/CV" accept=".pdf" style="display:none"></div>
+    <label><input type="checkbox" name="terms" required> I agree to the privacy policy</label>
+    <div class="trap"><label>Website <input name="website_trap"></label></div>
+    <button type="button" id="next">Next</button>
+    <button type="submit" id="submit">Submit application</button>
+  </form>
+  <form id="step2" action="/submitted" method="post" hidden>
+    <label>Degree <input name="degree"></label>
+    <button type="submit">Submit application</button>
+  </form>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  // Delays imitate a JS-rendered page.
+  $("open").onclick = () => setTimeout(() => { $("step1").hidden = false; $("open").hidden = true }, 300);
+  $("next").onclick = () => { $("step1").hidden = true; $("step2").hidden = false };
+  $("loc").oninput = () => setTimeout(() => {
+    $("opts").replaceChildren(...["Sonipat, Haryana, India", "Pune, Maharashtra, India"]
+      .filter((t) => $("loc").value && t.toLowerCase().includes($("loc").value.toLowerCase()))
+      .map((t) => Object.assign(document.createElement("div"), {
+        role: "option", textContent: t,
+        onclick: () => { $("loc").value = t; $("loc").dataset.picked = t; $("opts").replaceChildren() },
+      })));
+  }, 150);
+</script>
+</body>
+</html>

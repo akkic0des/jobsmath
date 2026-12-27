@@ -1,0 +1,42 @@
+{
+  "name": "Akshat Sharma",
+  "email": "YOUR_EMAIL",
+  "phone": "YOUR_PHONE",
+  "linkedin": "YOUR_LINKEDIN_URL",
+  "github": "https://github.com/akkic0des",
+  "location": "Sonipat, Haryana, India",
+  "resume_path": "./Akshat_Sharma_SDE_resume.pdf",
+  "work_authorization": "",
+  "requires_sponsorship": "",
+  "notice_period": "",
+  "expected_salary": "",
+  "willing_to_relocate": "",
+  "target_roles": ["Fresher SDE", "Java & Spring Boot Developer", "Backend Developer", "Full-Stack Developer"],
+  "skills": ["Java", "Spring Boot", "React", "Backend Development", "Full-Stack Development", "Agentic AI applications"],
+  "education": [
+    {
+      "institution": "VIT Bhopal University",
+      "degree": "B.Tech in Computer Science and Engineering",
+      "graduation_year": "2026",
+      "cgpa": "7.61/10"
+    }
+  ],
+  "experience": [
+    {
+      "title": "Software Development Intern",
+      "company": "Tech Vimal Pvt. Ltd.",
+      "period": "July 2026 – Present"
+    },
+    {
+      "title": "Software Engineering Intern",
+      "company": "Techlomedia Internet Pvt. Ltd.",
+      "period": "Nov 2025 – Jan 2026"
+    }
+  ],
+  "projects": [
+    {
+      "name": "HireForge AI",
+      "description": "Agentic AI application deployed with Cloudflare, Render, TiDB and Groq"
+    }
+  ]
+}

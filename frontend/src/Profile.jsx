@@ -33,12 +33,33 @@ export default function Profile() {
     }
   };
 
+  const upload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setNote({ ok: "Uploading…" });
+    try {
+      const saved = await api(`/profile/resume?filename=${encodeURIComponent(file.name)}`, {
+        method: "POST", body: file, headers: { "Content-Type": "application/pdf" },
+      });
+      // Only the path changes, so other unsaved edits stay.
+      setProfile((p) => ({ ...p, resume_path: saved.resume_path }));
+      setNote({ ok: `Uploaded ${file.name}` });
+    } catch (err) {
+      setNote({ error: err.message });
+    }
+    e.target.value = "";
+  };
+
   const message = note && <p role="status" className={note.error ? "text-red-800" : "text-emerald-800"}>{note.error || note.ok}</p>;
   if (!profile) return message || <p>Loading profile…</p>;
 
   return (
     <form onSubmit={save} className="card space-y-5">
       <p className="text-stone-600">Saved to worker/profile.json. Anything left blank, or still starting with YOUR_, is never typed into a form.</p>
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium">Upload resume (PDF, up to 5 MB)</span>
+        <input type="file" accept="application/pdf,.pdf" onChange={upload} className="field file:mr-3 file:rounded file:border-0 file:bg-stone-200 file:px-3 file:py-1" />
+      </label>
       <div className="grid gap-4 sm:grid-cols-2">
         {Object.keys(profile).filter((k) => !(k in lists)).map((key) => (
           <label key={key} className="block">
@@ -54,7 +75,7 @@ export default function Profile() {
             value={lists[key]} onChange={(e) => setLists({ ...lists, [key]: e.target.value })} />
         </label>
       ))}
-      <div className="flex items-center gap-4">
+      <div className="sticky bottom-0 flex items-center gap-4 bg-white py-3">
         <button className="btn">Save profile</button>
         {message}
       </div>

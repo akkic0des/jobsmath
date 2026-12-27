@@ -15,7 +15,8 @@ TESTS = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp())
 # Set before importing the worker, so your real .env, database and profile are not touched.
 os.environ |= {"DATA_DIR": str(TMP), "PROFILE_PATH": str(TMP / "profile.json"), "HEADLESS": "true",
-               "GROQ_API_KEY": "", "DATABASE_URL": f"sqlite:///{(TMP / 'test.db').as_posix()}"}
+               "GROQ_API_KEY": "", "ACCESS_TOKEN": "", "ALLOWED_ORIGINS": "",
+               "DATABASE_URL": f"sqlite:///{(TMP / 'test.db').as_posix()}"}
 sys.path.insert(0, str(TESTS.parent / "worker"))
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -23,6 +24,7 @@ from playwright.async_api import async_playwright  # noqa: E402
 
 import browser  # noqa: E402
 import config  # noqa: E402
+import db  # noqa: E402
 import mapper  # noqa: E402
 from main import app  # noqa: E402
 
@@ -177,7 +179,7 @@ def test_unreachable_site_and_bad_input(client):
     assert job["status"] == "FAILED" and "ERR_" in job["message"]
     assert client.post("/apply", json={"url": "file:///etc/passwd"}).status_code == 422
     assert client.get("/status/nope").status_code == 404
-    assert client.get("/profile", headers={"Host": "evil.example"}).status_code == 400
+    assert client.get("/profile", headers={"Host": "evil.example"}).status_code == 403
 
 
 def test_profile_round_trip(client, profile):
@@ -185,6 +187,50 @@ def test_profile_round_trip(client, profile):
     assert client.put("/profile", json=profile).json()["notice_period"] == "15 days"
     assert client.put("/profile", json={"name": ""}).status_code == 422
     assert client.get("/profile").json()["notice_period"] == "15 days"
+
+
+def test_uploaded_resume_and_profile_survive_a_wiped_disk(client):
+    pdf = {"Content-Type": "application/pdf"}
+    up = lambda name, body, headers=pdf: client.post("/profile/resume", params={"filename": name}, content=body, headers=headers)  # noqa: E731
+    assert up("cv.pdf", b"<html>").status_code == 415
+    assert up("cv.pdf", b"%PDF-1", {"Content-Type": "text/plain"}).status_code == 415
+    assert up("cv.pdf", b"%PDF-" + b"0" * 5 * 1024 * 1024).status_code == 413
+    path = Path(up("../../My CV.pdf", b"%PDF-1.4 mine").json()["resume_path"])
+    assert path.parent == config.DATA and path.read_bytes() == b"%PDF-1.4 mine"
+
+    path.unlink()
+    config.PROFILE.unlink()
+    db.restore_files()
+    assert config.read_profile()["email"] == "me@example.com"
+    assert config.resume_file(config.read_profile()).read_bytes() == b"%PDF-1.4 mine"
+
+
+def test_access_token_and_cors(client, monkeypatch):
+    monkeypatch.setattr(config, "ACCESS_TOKEN", "s3cret")
+    remote = {"Host": "x.onrender.com", "Origin": "http://localhost:5173"}
+    denied = client.get("/profile", headers=remote)
+    assert denied.status_code == 401 and denied.headers["access-control-allow-origin"] == remote["Origin"]
+    assert client.get("/profile", headers=remote | {"Authorization": "Bearer s3cret"}).status_code == 200
+    assert client.get("/health", headers=remote).json() == {"status": "ok"}
+    ask = {"Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "authorization,content-type"}
+    assert client.options("/profile", headers=remote | ask).status_code == 200
+    assert client.options("/profile", headers=remote | ask | {"Origin": "https://evil.example"}).status_code == 400
+
+
+def test_database_url_adds_tls_only_for_remote_mysql():
+    import ssl
+
+    from pymysql.connections import Connection
+    tidb = db.database_url("mysql://u.root:p%40ss@gateway01.tidbcloud.com:4000/autoapply?ssl_verify_cert=true&ssl_verify_identity=true")
+    # Build the real driver's TLS context without connecting.
+    args = tidb.get_dialect()().create_connect_args(tidb)[1]
+    ctx = Connection(**args, defer_connect=True).ctx
+    assert ctx.check_hostname and ctx.verify_mode == ssl.CERT_REQUIRED
+    assert tidb.drivername == "mysql+pymysql" and tidb.password == "p@ss"
+    assert Path(tidb.query["ssl_ca"]).is_file()
+    assert db.database_url("mysql+pymysql://u:p@h/d?ssl_ca=/my.pem").query["ssl_ca"] == "/my.pem"
+    assert not db.database_url("mysql+pymysql://root@127.0.0.1/d").query
+    assert db.database_url("sqlite:///x.db").drivername == "sqlite"
 
 
 def test_match_option():

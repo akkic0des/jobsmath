@@ -37,7 +37,7 @@ npm --prefix frontend install
 Then:
 
 1. Put `GROQ_API_KEY` in `.env`.
-2. Copy your resume to `Akshat_Sharma_SDE_resume.pdf` in the repo root, or change `resume_path`.
+2. Copy your resume to `Akshat_Sharma_SDE_resume.pdf` in the repo root, or upload it in the Profile tab.
 3. Fill in `email`, `phone` and `linkedin` in `worker/profile.json` or the Profile tab.
 
 `.env`, `worker/profile.json`, PDFs and `worker/data/` are git-ignored, so your details are not committed.
@@ -72,7 +72,13 @@ and turn on headless mode:
 sed -i 's/^HEADLESS=.*/HEADLESS=true/' .env
 ```
 
-Open port 5173 from the Ports tab and keep both ports **private**: there is no login. A Codespace has no screen, so you get the drafted answers and a screenshot but cannot submit from there. Use your own machine for real applications.
+and send API calls through the dev server, because `localhost` in your browser is not the Codespace:
+
+```bash
+echo 'VITE_API_URL=/api' > frontend/.env
+```
+
+Open port 5173 from the Ports tab and keep both ports **private**. A Codespace has no screen, so you get the drafted answers and a screenshot but cannot submit from there. Use your own machine for real applications.
 
 ## How a run works
 
@@ -96,16 +102,59 @@ Your profile (without the resume file) and the job page text are sent to Groq. W
 Create the database, then set in `.env`:
 
 ```
-DATABASE_URL=mysql+pymysql://USER:PASSWORD@HOST:4000/autoapply?ssl_ca=/path/to/ca.pem&ssl_verify_cert=true&ssl_verify_identity=true
+DATABASE_URL=mysql+pymysql://USER:PASSWORD@HOST:4000/autoapply
 ```
 
-URL-encode special characters in the password. To get a CA file path that works on any OS:
+URL-encode special characters in the password. Verified TLS is switched on automatically for remote hosts; add `?ssl_ca=/path/to/ca.pem` only if your server uses a private CA. Tables are created on first start.
 
-```bash
-worker/.venv/bin/python -c "import certifi; print(certifi.where())"
-```
+## Free-Tier Cloud Deployment
 
-The table is created on first start.
+A hosted worker has no screen. It drafts answers and shows a screenshot of the filled form, but **you cannot submit from it**, solve CAPTCHAs or log in to sites. Use it to prepare answers and track applications; run locally to submit.
+
+**1. Database: TiDB Cloud Serverless (Starter)**
+
+1. Create a free cluster at https://tidbcloud.com.
+2. In its SQL Editor, run `CREATE DATABASE autoapply;`
+3. Click **Connect**, generate a password, and note the host and user (it looks like `abc123.root`).
+4. Build the URL without any `?ssl_...` part: `mysql+pymysql://USER:PASSWORD@HOST:4000/autoapply`
+
+**2. Worker: Render**
+
+1. At https://dashboard.render.com choose **New > Blueprint** and select this repo. It reads `render.yaml`.
+2. Fill in:
+
+   | Variable | Value |
+   |---|---|
+   | `GROQ_API_KEY` | Your Groq key |
+   | `DATABASE_URL` | The URL from step 1 |
+   | `ALLOWED_ORIGINS` | Your frontend URL. Enter `http://localhost:5173` for now |
+
+3. After it deploys, open `https://YOUR-SERVICE.onrender.com/health`. It should show `{"status":"ok"}`.
+4. In the service's **Environment** page, copy the generated `ACCESS_TOKEN`.
+
+**3. Frontend: Vercel or Cloudflare Pages**
+
+| Setting | Value |
+|---|---|
+| Root directory | `frontend` |
+| Framework preset | Vite (on Cloudflare: React (Vite)) |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+| `VITE_API_URL` | `https://YOUR-SERVICE.onrender.com` |
+| `NODE_VERSION` (Cloudflare only) | `22.12.0` |
+
+Never put the access token or Groq key in a `VITE_` variable: those are public.
+
+**4. Connect them**
+
+1. Set `ALLOWED_ORIGINS` on Render to the exact frontend URL, such as `https://your-app.vercel.app`.
+2. Open the frontend, paste the `ACCESS_TOKEN`, then fill in the Profile tab and upload your resume.
+
+Good to know:
+
+- Render's free service sleeps after 15 idle minutes and takes about a minute to wake.
+- Its disk is wiped each time. The profile, resume and tracker are kept in TiDB; **screenshots are lost**. With a blank `DATABASE_URL`, everything is lost.
+- Chromium is heavy for a free instance. If the service restarts during a run, that run is marked `FAILED`. Run one job at a time.
 
 ## API
 
@@ -117,6 +166,8 @@ The table is created on first start.
 | `GET /applications` | All attempts |
 | `GET /screenshots/{job_id}` | Filled form image |
 | `GET` / `PUT /profile` | Read or replace `profile.json` |
+| `POST /profile/resume?filename=cv.pdf` | Upload the resume; the body is the PDF |
+| `GET /health` | Liveness check, no token needed |
 | `GET /setup` | What is still missing from your setup |
 
 ## Test

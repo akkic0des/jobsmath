@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: autoapply-worker
+    runtime: docker
+    plan: free
+    dockerfilePath: ./worker/Dockerfile
+    dockerContext: ./worker
+    healthCheckPath: /health
+    envVars:
+      - key: HEADLESS
+        value: "true"
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      # Render generates this. Copy it from the dashboard to unlock the frontend.
+      - key: ACCESS_TOKEN
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

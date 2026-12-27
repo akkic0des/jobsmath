@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "./api.js";
+import { api, setToken } from "./api.js";
 import Profile from "./Profile.jsx";
 import Review from "./Review.jsx";
 import Tracker from "./Tracker.jsx";
@@ -15,14 +15,17 @@ export default function App() {
   const [setup, setSetup] = useState(null);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       const [apps, info] = await Promise.all([api("/applications"), api("/setup")]);
       setRows(apps);
       setSetup(info);
+      setLocked(false);
       setError("");
     } catch (e) {
+      setLocked(e.status === 401);
       setError(e.message);
     }
   }, []);
@@ -88,7 +91,9 @@ export default function App() {
 
       {error && <p role="alert" className="mb-4 rounded-md bg-red-100 px-4 py-3 text-red-900">{error}</p>}
 
-      {tab === "Profile" ? <Profile /> : (
+      {!setup && !error && <p className="mb-4 text-stone-600">Connecting to the worker. Free hosting can take a minute to wake up.</p>}
+
+      {locked ? <Unlock onSubmit={refresh} /> : tab === "Profile" ? <Profile /> : (
         <main className="space-y-6">
           <form onSubmit={start} className="card">
             <label htmlFor="url" className="mb-2 block font-medium">Job application URL</label>
@@ -104,6 +109,24 @@ export default function App() {
         </main>
       )}
     </div>
+  );
+}
+
+function Unlock({ onSubmit }) {
+  const save = (e) => {
+    e.preventDefault();
+    setToken(new FormData(e.target).get("token").trim());
+    onSubmit();
+  };
+  return (
+    <form onSubmit={save} className="card">
+      <label htmlFor="token" className="mb-2 block font-medium">Access token</label>
+      <p className="mb-3 text-stone-600">The ACCESS_TOKEN value from your worker's environment settings. It is remembered in this browser.</p>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <input id="token" name="token" type="password" required autoComplete="current-password" className="field" />
+        <button className="btn shrink-0">Unlock</button>
+      </div>
+    </form>
   );
 }
 

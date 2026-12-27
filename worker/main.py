@@ -1,17 +1,20 @@
 import asyncio
+import secrets
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, HttpUrl
 from sqlalchemy import select
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import config
 from browser import run_job
-from db import Application, Session, init_db
+from db import Application, Session, init_db, restore_files, save_profile, save_resume
+
+MAX_RESUME = 5 * 1024 * 1024  # TiDB rejects rows over 6 MB
 
 # Runs whose browser is still open: job_id -> (task, "fill this page" event)
 live: dict[str, tuple[asyncio.Task, asyncio.Event]] = {}
@@ -20,6 +23,7 @@ live: dict[str, tuple[asyncio.Task, asyncio.Event]] = {}
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    restore_files()
     yield
     tasks = [task for task, _ in live.values()]
     for task in tasks:
@@ -28,8 +32,24 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="AutoApply Copilot", lifespan=lifespan)
-# There is no login: only answer requests addressed to this machine (blocks DNS rebinding).
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    """The API exposes personal data, so it needs the token, or must be running on this machine."""
+    if request.url.path != "/health":
+        if config.ACCESS_TOKEN:
+            sent = request.headers.get("Authorization", "").removeprefix("Bearer ")
+            if not secrets.compare_digest(sent.encode(), config.ACCESS_TOKEN.encode()):
+                return JSONResponse({"detail": "Wrong or missing access token"}, 401)
+        elif request.url.hostname not in ("localhost", "127.0.0.1"):  # also blocks DNS rebinding
+            return JSONResponse({"detail": "Set ACCESS_TOKEN on the worker to use it from another machine"}, 403)
+    return await call_next(request)
+
+
+# Added last so it wraps guard: preflights carry no token, and 401s need CORS headers too.
+app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT"],
+                   allow_headers=["Authorization", "Content-Type"])
 
 
 class ApplyRequest(BaseModel):
@@ -60,7 +80,7 @@ async def apply(req: ApplyRequest):
 def status(job_id: str):
     row = find(job_id)
     return row.to_dict("screenshot_path") | {
-        "has_screenshot": bool(row.screenshot_path),
+        "has_screenshot": bool(row.screenshot_path) and Path(row.screenshot_path).is_file(),
         "browser_open": job_id in live and not config.HEADLESS,
     }
 
@@ -96,8 +116,27 @@ def get_profile():
 
 @app.put("/profile")
 def put_profile(profile: config.Profile):
-    config.write_profile(profile)
-    return config.read_profile()
+    return save_profile(profile)
+
+
+@app.post("/profile/resume")
+async def upload_resume(filename: str, request: Request):
+    """The request body is the PDF itself."""
+    if request.headers.get("Content-Type") != "application/pdf" or not filename.lower().endswith(".pdf"):
+        raise HTTPException(415, "The resume must be a PDF")
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_RESUME:
+            raise HTTPException(413, "The resume must be under 5 MB")
+    if not data.startswith(b"%PDF-"):
+        raise HTTPException(415, "That file is not a PDF")
+    return await asyncio.to_thread(save_resume, filename, data)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 
 @app.get("/setup")

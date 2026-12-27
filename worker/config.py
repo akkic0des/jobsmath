@@ -1,7 +1,6 @@
 """Environment, paths and profile.json access."""
 import json
 import os
-import shutil
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -21,8 +20,13 @@ GROQ_MODEL = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
 HEADLESS = os.getenv("HEADLESS", "false").strip().lower() in ("1", "true", "yes")
 
 PROFILE = Path(os.getenv("PROFILE_PATH") or WORKER / "profile.json")
-if not PROFILE.exists():
-    shutil.copy(WORKER / "profile.example.json", PROFILE)
+
+ALLOWED_ORIGINS = [
+    o.strip().rstrip("/")
+    for o in (os.getenv("ALLOWED_ORIGINS") or "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()
+]
+# Required when hosted: without it the API only answers requests addressed to localhost.
+ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
 
 
 class Profile(BaseModel):

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { api } from "./api.js";
+import { useEffect, useState } from "react";
+import { api, request } from "./api.js";
 import Badge from "./Badge.jsx";
 
 const STEPS = ["Launching Browser", "Parsing Form", "Mapping with Groq", "Filling Fields", "Ready for Review"];
@@ -115,7 +115,16 @@ function Copy({ text }) {
 }
 
 function Screenshot({ job }) {
-  const src = `/api/screenshots/${job.id}?v=${encodeURIComponent(job.updated_at)}`;
+  const [src, setSrc] = useState(null);
+  // Fetched rather than linked, because an <img> cannot send the access token.
+  useEffect(() => {
+    let url, stopped = false;
+    request(`/screenshots/${job.id}`).then((r) => r.blob()).then((blob) => {
+      if (!stopped) setSrc(url = URL.createObjectURL(blob));
+    }, () => {});
+    return () => { stopped = true; URL.revokeObjectURL(url); };
+  }, [job.id, job.updated_at]);
+  if (!src) return null;
   return (
     <a href={src} target="_blank" rel="noreferrer" className="block max-h-[48rem] self-start overflow-auto rounded-md border border-stone-300">
       <img src={src} alt="The filled application form" className="w-full" />

@@ -5,4 +5,5 @@ groq==1.7.0
 SQLAlchemy==2.1.10
 PyMySQL==1.2.4
 python-dotenv==1.2.5
+certifi==2026.11.20
 pytest==9.2.0
